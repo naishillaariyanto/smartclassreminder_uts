@@ -5,12 +5,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/jadwal.dart';
 
 class StorageService {
-  static const String _namaKey = 'nama_mahasiswa';
-  static const String _jadwalKey = 'daftar_jadwal';
+  static const String _namaKey = 'scr_nama_mahasiswa';
+  static const String _jadwalKey = 'scr_daftar_jadwal';
+  static const String _legacyNamaKey = 'nama_mahasiswa';
+  static const String _legacyJadwalKey = 'daftar_jadwal';
 
   Future<String?> getNamaMahasiswa() async {
     final prefs = await SharedPreferences.getInstance();
-    final nama = prefs.getString(_namaKey)?.trim();
+    final nama = _safeGetString(prefs, _namaKey)?.trim();
+    if (nama != null && nama.isNotEmpty) {
+      return nama;
+    }
+
+    final legacyNama = _safeGetString(prefs, _legacyNamaKey)?.trim();
+    if (legacyNama != null && legacyNama.isNotEmpty) {
+      await saveNamaMahasiswa(legacyNama);
+      return legacyNama;
+    }
+
     return nama == null || nama.isEmpty ? null : nama;
   }
 
@@ -21,7 +33,9 @@ class StorageService {
 
   Future<List<Jadwal>> getJadwalList() async {
     final prefs = await SharedPreferences.getInstance();
-    final rawValue = prefs.getString(_jadwalKey);
+    final rawValue =
+        _safeGetString(prefs, _jadwalKey) ??
+        _safeGetString(prefs, _legacyJadwalKey);
     if (rawValue == null || rawValue.isEmpty) {
       return <Jadwal>[];
     }
@@ -53,5 +67,15 @@ class StorageService {
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_namaKey);
+    await prefs.remove(_legacyNamaKey);
+  }
+
+  String? _safeGetString(SharedPreferences prefs, String key) {
+    try {
+      return prefs.getString(key);
+    } catch (_) {
+      prefs.remove(key);
+      return null;
+    }
   }
 }
