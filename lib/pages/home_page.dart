@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/jadwal.dart';
@@ -18,12 +20,24 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final StorageService _storageService = StorageService();
   List<Jadwal> _daftarJadwal = <Jadwal>[];
+  final Set<String> _shownReminderKeys = <String>{};
+  Timer? _reminderTimer;
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
     _loadJadwal();
+    _reminderTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _checkReminderAlarm(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _reminderTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadJadwal() async {
@@ -36,6 +50,7 @@ class _HomePageState extends State<HomePage> {
       _daftarJadwal = jadwal;
       _isLoading = false;
     });
+    _checkReminderAlarm();
   }
 
   Future<void> _saveList(List<Jadwal> newList) async {
@@ -115,9 +130,9 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Jadwal berhasil dihapus')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Jadwal berhasil dihapus')));
   }
 
   Future<void> _logout() async {
@@ -130,6 +145,51 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute<void>(builder: (_) => const LoginPage()),
       (route) => false,
     );
+  }
+
+  void _checkReminderAlarm() {
+    if (!mounted || _daftarJadwal.isEmpty) {
+      return;
+    }
+
+    final now = DateTime.now();
+    final today = Jadwal.dateToIso(now);
+    final currentTime =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+
+    for (final jadwal in _daftarJadwal) {
+      if (!jadwal.pengingatAktif ||
+          jadwal.tanggal != today ||
+          jadwal.jamPengingat != currentTime) {
+        continue;
+      }
+
+      final reminderKey = '${jadwal.id}-$today-$currentTime';
+      if (_shownReminderKeys.contains(reminderKey)) {
+        continue;
+      }
+
+      _shownReminderKeys.add(reminderKey);
+      showDialog<void>(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            icon: const Icon(Icons.alarm_rounded),
+            title: const Text('Pengingat kelas'),
+            content: Text(
+              '${jadwal.mataKuliah} dimulai pukul ${jadwal.jam} di ${jadwal.ruangan}.',
+            ),
+            actions: <Widget>[
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          );
+        },
+      );
+      break;
+    }
   }
 
   @override
@@ -147,49 +207,51 @@ class _HomePageState extends State<HomePage> {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Tambah'),
       ),
-      body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : RefreshIndicator(
-                onRefresh: _loadJadwal,
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: <Widget>[
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-                        child: _GreetingCard(
-                          nama: widget.nama,
-                          totalJadwal: _daftarJadwal.length,
+      body: _AnimatedHomeBackground(
+        child: SafeArea(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : RefreshIndicator(
+                  onRefresh: _loadJadwal,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: <Widget>[
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+                          child: _GreetingCard(
+                            nama: widget.nama,
+                            totalJadwal: _daftarJadwal.length,
+                          ),
                         ),
                       ),
-                    ),
-                    if (_daftarJadwal.isEmpty)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: _EmptyState(),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-                        sliver: SliverList.separated(
-                          itemCount: _daftarJadwal.length,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final jadwal = _daftarJadwal[index];
-                            return _JadwalCard(
-                              jadwal: jadwal,
-                              onTap: () => _openDetail(jadwal),
-                              onEdit: () => _openForm(jadwal: jadwal),
-                              onDelete: () => _confirmDelete(jadwal),
-                            );
-                          },
+                      if (_daftarJadwal.isEmpty)
+                        const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _EmptyState(),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+                          sliver: SliverList.separated(
+                            itemCount: _daftarJadwal.length,
+                            separatorBuilder: (context, index) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final jadwal = _daftarJadwal[index];
+                              return _JadwalCard(
+                                jadwal: jadwal,
+                                onTap: () => _openDetail(jadwal),
+                                onEdit: () => _openForm(jadwal: jadwal),
+                                onDelete: () => _confirmDelete(jadwal),
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }
@@ -370,13 +432,25 @@ class _JadwalCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     _InfoLine(
                       icon: Icons.schedule_rounded,
-                      text: '${jadwal.hari}, ${jadwal.jam}',
+                      text: '${jadwal.hari}, ${jadwal.tanggalLengkap}',
+                    ),
+                    const SizedBox(height: 4),
+                    _InfoLine(
+                      icon: Icons.access_time_rounded,
+                      text: jadwal.jam,
                     ),
                     const SizedBox(height: 4),
                     _InfoLine(
                       icon: Icons.meeting_room_rounded,
                       text: jadwal.ruangan,
                     ),
+                    if (jadwal.pengingatAktif) ...<Widget>[
+                      const SizedBox(height: 4),
+                      _InfoLine(
+                        icon: Icons.alarm_rounded,
+                        text: jadwal.teksPengingat,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -390,20 +464,105 @@ class _JadwalCard extends StatelessWidget {
                   }
                 },
                 itemBuilder: (context) => const <PopupMenuEntry<String>>[
-                  PopupMenuItem<String>(
-                    value: 'edit',
-                    child: Text('Edit'),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'delete',
-                    child: Text('Hapus'),
-                  ),
+                  PopupMenuItem<String>(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem<String>(value: 'delete', child: Text('Hapus')),
                 ],
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AnimatedHomeBackground extends StatefulWidget {
+  const _AnimatedHomeBackground({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AnimatedHomeBackground> createState() =>
+      _AnimatedHomeBackgroundState();
+}
+
+class _AnimatedHomeBackgroundState extends State<_AnimatedHomeBackground>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 8),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final value = _controller.value;
+        return Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(-1, -1 + value * 0.2),
+              end: Alignment(1, 1 - value * 0.28),
+              colors: const <Color>[
+                Color(0xFFF8FAFC),
+                Color(0xFFEEF2FF),
+                Color(0xFFF5F3FF),
+              ],
+            ),
+          ),
+          child: Stack(
+            children: <Widget>[
+              Positioned(
+                top: 130 + value * 20,
+                right: -64,
+                child: _HomeGlow(
+                  size: 170,
+                  color: const Color(0xFF4F46E5).withOpacity(0.08),
+                ),
+              ),
+              Positioned(
+                bottom: 56 - value * 18,
+                left: -48,
+                child: _HomeGlow(
+                  size: 130,
+                  color: const Color(0xFF7C3AED).withOpacity(0.08),
+                ),
+              ),
+              child ?? const SizedBox.shrink(),
+            ],
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
+class _HomeGlow extends StatelessWidget {
+  const _HomeGlow({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
     );
   }
 }

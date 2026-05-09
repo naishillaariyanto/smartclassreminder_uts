@@ -11,7 +11,7 @@ void main() {
 
     await tester.pumpWidget(const SmartClassReminderApp());
     await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
+    await tester.pump();
 
     expect(find.text('Masuk'), findsOneWidget);
     expect(find.text('LANJUT'), findsOneWidget);

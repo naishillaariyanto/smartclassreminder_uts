@@ -25,7 +25,8 @@ class DetailJadwalPage extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Hapus jadwal',
-            onPressed: () => Navigator.of(context).pop(DetailJadwalAction.delete),
+            onPressed: () =>
+                Navigator.of(context).pop(DetailJadwalAction.delete),
             icon: const Icon(Icons.delete_rounded),
           ),
         ],
@@ -63,7 +64,7 @@ class DetailJadwalPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${jadwal.hari}, ${jadwal.jam}',
+                    '${jadwal.hari}, ${jadwal.tanggalLengkap}',
                     style: TextStyle(
                       color: Colors.white.withOpacity(0.82),
                       fontSize: 15,
@@ -80,6 +81,11 @@ class DetailJadwalPage extends StatelessWidget {
               value: jadwal.hari,
             ),
             _DetailTile(
+              icon: Icons.event_rounded,
+              label: 'Tanggal',
+              value: jadwal.tanggalLengkap,
+            ),
+            _DetailTile(
               icon: Icons.schedule_rounded,
               label: 'Jam',
               value: jadwal.jam,
@@ -94,9 +100,17 @@ class DetailJadwalPage extends StatelessWidget {
               label: 'Dosen',
               value: jadwal.dosen,
             ),
+            _DetailTile(
+              icon: jadwal.pengingatAktif
+                  ? Icons.alarm_on_rounded
+                  : Icons.alarm_off_rounded,
+              label: 'Pengingat alarm',
+              value: jadwal.teksPengingat,
+            ),
             const SizedBox(height: 18),
             OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).pop(DetailJadwalAction.edit),
+              onPressed: () =>
+                  Navigator.of(context).pop(DetailJadwalAction.edit),
               icon: const Icon(Icons.edit_rounded),
               label: const Text('EDIT JADWAL'),
               style: OutlinedButton.styleFrom(
