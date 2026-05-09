@@ -13,7 +13,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
 
-    expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('Selamat datang'), findsOneWidget);
     expect(find.text('LANJUT'), findsOneWidget);
   });
 }

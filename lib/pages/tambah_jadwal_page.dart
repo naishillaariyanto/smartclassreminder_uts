@@ -16,7 +16,6 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
   final TextEditingController _mataKuliahController = TextEditingController();
   final TextEditingController _jamController = TextEditingController();
   final TextEditingController _tanggalController = TextEditingController();
-  final TextEditingController _pengingatController = TextEditingController();
   final TextEditingController _ruanganController = TextEditingController();
   final TextEditingController _dosenController = TextEditingController();
 
@@ -33,6 +32,9 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
   String _selectedHari = 'Senin';
   DateTime _selectedTanggal = DateTime.now();
   bool _pengingatAktif = false;
+  int _selectedMenitPengingat = 15;
+
+  final List<int> _pengingatOptions = const <int>[0, 5, 10, 15, 30, 45, 60];
 
   bool get _isEdit => widget.jadwal != null;
 
@@ -48,7 +50,10 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
       _selectedTanggal = Jadwal.parseIsoDate(jadwal.tanggal);
       _jamController.text = jadwal.jam;
       _pengingatAktif = jadwal.pengingatAktif;
-      _pengingatController.text = jadwal.jamPengingat;
+      _selectedMenitPengingat =
+          _pengingatOptions.contains(jadwal.menitSebelumPengingat)
+          ? jadwal.menitSebelumPengingat
+          : 15;
       _ruanganController.text = jadwal.ruangan;
       _dosenController.text = jadwal.dosen;
     }
@@ -62,7 +67,6 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
     _mataKuliahController.dispose();
     _jamController.dispose();
     _tanggalController.dispose();
-    _pengingatController.dispose();
     _ruanganController.dispose();
     _dosenController.dispose();
     super.dispose();
@@ -83,7 +87,7 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
       ruangan: _ruanganController.text.trim(),
       dosen: _dosenController.text.trim(),
       pengingatAktif: _pengingatAktif,
-      jamPengingat: _pengingatAktif ? _pengingatController.text.trim() : '',
+      menitSebelumPengingat: _pengingatAktif ? _selectedMenitPengingat : 15,
     );
 
     Navigator.of(context).pop(jadwal);
@@ -260,9 +264,6 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
                     onChanged: (value) {
                       setState(() {
                         _pengingatAktif = value;
-                        if (!value) {
-                          _pengingatController.clear();
-                        }
                       });
                     },
                     secondary: const Icon(Icons.notifications_active_rounded),
@@ -272,26 +273,36 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
                     ),
                     subtitle: Text(
                       _pengingatAktif
-                          ? 'Aktifkan jam pengingat sebelum kelas'
+                          ? 'Pilih kapan pengingat muncul'
                           : 'Matikan jika tidak perlu pengingat',
                     ),
                   ),
                 ),
                 if (_pengingatAktif) ...<Widget>[
                   const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _pengingatController,
-                    readOnly: true,
+                  DropdownButtonFormField<int>(
+                    initialValue: _selectedMenitPengingat,
                     decoration: const InputDecoration(
-                      labelText: 'Jam pengingat',
-                      hintText: 'Pilih jam alarm',
+                      labelText: 'Waktu pengingat',
                       prefixIcon: Icon(Icons.alarm_rounded),
-                      suffixIcon: Icon(Icons.access_time_filled_rounded),
                     ),
-                    validator: (value) => _pengingatAktif
-                        ? _requiredValidator(value, 'Jam pengingat')
-                        : null,
-                    onTap: () => _pickTime(_pengingatController),
+                    items: _pengingatOptions
+                        .map(
+                          (minutes) => DropdownMenuItem<int>(
+                            value: minutes,
+                            child: Text(
+                              minutes == 0
+                                  ? 'Saat jadwal mulai'
+                                  : '$minutes menit sebelum jadwal',
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _selectedMenitPengingat = value);
+                      }
+                    },
                   ),
                 ],
                 const SizedBox(height: 24),

@@ -153,18 +153,22 @@ class _HomePageState extends State<HomePage> {
     }
 
     final now = DateTime.now();
-    final today = Jadwal.dateToIso(now);
-    final currentTime =
-        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final currentMinute = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute,
+    );
 
     for (final jadwal in _daftarJadwal) {
-      if (!jadwal.pengingatAktif ||
-          jadwal.tanggal != today ||
-          jadwal.jamPengingat != currentTime) {
+      final reminderTime = jadwal.pengingatDateTime;
+      if (reminderTime == null || reminderTime != currentMinute) {
         continue;
       }
 
-      final reminderKey = '${jadwal.id}-$today-$currentTime';
+      final reminderKey =
+          '${jadwal.id}-${Jadwal.dateToIso(currentMinute)}-${currentMinute.hour}:${currentMinute.minute}';
       if (_shownReminderKeys.contains(reminderKey)) {
         continue;
       }
@@ -190,6 +194,27 @@ class _HomePageState extends State<HomePage> {
       );
       break;
     }
+  }
+
+  List<Jadwal> get _jadwalHariIni {
+    final today = Jadwal.dateToIso(DateTime.now());
+    return _daftarJadwal
+        .where((jadwal) => jadwal.tanggal == today)
+        .toList(growable: false);
+  }
+
+  Jadwal? get _jadwalTerdekat {
+    final now = DateTime.now();
+    final upcoming = _daftarJadwal.where((jadwal) {
+      final schedule = jadwal.jadwalDateTime;
+      return schedule != null && !schedule.isBefore(now);
+    }).toList()..sort((a, b) => a.jadwalDateTime!.compareTo(b.jadwalDateTime!));
+
+    return upcoming.isEmpty ? null : upcoming.first;
+  }
+
+  int get _totalPengingatAktif {
+    return _daftarJadwal.where((jadwal) => jadwal.pengingatAktif).length;
   }
 
   @override
@@ -222,6 +247,16 @@ class _HomePageState extends State<HomePage> {
                           child: _GreetingCard(
                             nama: widget.nama,
                             totalJadwal: _daftarJadwal.length,
+                          ),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+                          child: _DashboardSummary(
+                            jadwalHariIni: _jadwalHariIni.length,
+                            totalPengingatAktif: _totalPengingatAktif,
+                            jadwalTerdekat: _jadwalTerdekat,
                           ),
                         ),
                       ),
@@ -373,6 +408,165 @@ class _GreetingCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DashboardSummary extends StatelessWidget {
+  const _DashboardSummary({
+    required this.jadwalHariIni,
+    required this.totalPengingatAktif,
+    required this.jadwalTerdekat,
+  });
+
+  final int jadwalHariIni;
+  final int totalPengingatAktif;
+  final Jadwal? jadwalTerdekat;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _StatTile(
+                icon: Icons.today_rounded,
+                label: 'Hari ini',
+                value: jadwalHariIni.toString(),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _StatTile(
+                icon: Icons.notifications_active_rounded,
+                label: 'Pengingat',
+                value: totalPengingatAktif.toString(),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEDE9FE),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Icon(
+                    Icons.upcoming_rounded,
+                    color: Color(0xFF6D28D9),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Jadwal terdekat',
+                        style: TextStyle(
+                          color: Colors.black.withOpacity(0.54),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        jadwalTerdekat?.mataKuliah ?? 'Belum ada jadwal aktif',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF1D1E33),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                        ),
+                      ),
+                      if (jadwalTerdekat != null) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Text(
+                          '${jadwalTerdekat!.hari}, ${jadwalTerdekat!.tanggalLengkap} • ${jadwalTerdekat!.jam}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.black.withOpacity(0.56),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEEF2FF),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon, color: const Color(0xFF4F46E5), size: 21),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      color: Color(0xFF1D1E33),
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.black.withOpacity(0.52),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

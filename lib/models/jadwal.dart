@@ -8,7 +8,7 @@ class Jadwal {
     required this.ruangan,
     required this.dosen,
     this.pengingatAktif = false,
-    this.jamPengingat = '',
+    this.menitSebelumPengingat = 15,
   });
 
   final String id;
@@ -19,7 +19,7 @@ class Jadwal {
   final String ruangan;
   final String dosen;
   final bool pengingatAktif;
-  final String jamPengingat;
+  final int menitSebelumPengingat;
 
   Jadwal copyWith({
     String? id,
@@ -30,7 +30,7 @@ class Jadwal {
     String? ruangan,
     String? dosen,
     bool? pengingatAktif,
-    String? jamPengingat,
+    int? menitSebelumPengingat,
   }) {
     return Jadwal(
       id: id ?? this.id,
@@ -41,24 +41,32 @@ class Jadwal {
       ruangan: ruangan ?? this.ruangan,
       dosen: dosen ?? this.dosen,
       pengingatAktif: pengingatAktif ?? this.pengingatAktif,
-      jamPengingat: jamPengingat ?? this.jamPengingat,
+      menitSebelumPengingat:
+          menitSebelumPengingat ?? this.menitSebelumPengingat,
     );
   }
 
   factory Jadwal.fromJson(Map<String, dynamic> json) {
     final tanggalJson = json['tanggal'] as String?;
+    final menitPengingat = json['menitSebelumPengingat'] as int?;
+    final tanggal = tanggalJson == null || tanggalJson.isEmpty
+        ? _todayIsoDate()
+        : tanggalJson;
+    final jam = json['jam'] as String? ?? '';
+    final legacyJamPengingat = json['jamPengingat'] as String?;
     return Jadwal(
       id: json['id'] as String? ?? '',
       mataKuliah: json['mataKuliah'] as String? ?? '',
       hari: json['hari'] as String? ?? '',
-      tanggal: tanggalJson == null || tanggalJson.isEmpty
-          ? _todayIsoDate()
-          : tanggalJson,
-      jam: json['jam'] as String? ?? '',
+      tanggal: tanggal,
+      jam: jam,
       ruangan: json['ruangan'] as String? ?? '',
       dosen: json['dosen'] as String? ?? '',
       pengingatAktif: json['pengingatAktif'] as bool? ?? false,
-      jamPengingat: json['jamPengingat'] as String? ?? '',
+      menitSebelumPengingat:
+          menitPengingat ??
+          _legacyReminderMinutes(tanggal, jam, legacyJamPengingat) ??
+          15,
     );
   }
 
@@ -72,7 +80,7 @@ class Jadwal {
       'ruangan': ruangan,
       'dosen': dosen,
       'pengingatAktif': pengingatAktif,
-      'jamPengingat': jamPengingat,
+      'menitSebelumPengingat': menitSebelumPengingat,
     };
   }
 
@@ -82,10 +90,23 @@ class Jadwal {
     if (!pengingatAktif) {
       return 'Pengingat tidak aktif';
     }
-    if (jamPengingat.isEmpty) {
-      return 'Pengingat aktif';
+    if (menitSebelumPengingat == 0) {
+      return 'Pengingat saat jadwal mulai';
     }
-    return 'Pengingat pukul $jamPengingat';
+    return 'Pengingat $menitSebelumPengingat menit sebelum jadwal';
+  }
+
+  DateTime? get jadwalDateTime {
+    return _dateTimeFromParts(tanggal, jam);
+  }
+
+  DateTime? get pengingatDateTime {
+    final schedule = jadwalDateTime;
+    if (schedule == null || !pengingatAktif) {
+      return null;
+    }
+
+    return schedule.subtract(Duration(minutes: menitSebelumPengingat));
   }
 
   static String formatTanggal(String isoDate) {
@@ -129,6 +150,40 @@ class Jadwal {
   static DateTime parseIsoDate(String isoDate) {
     final parsed = DateTime.tryParse(isoDate);
     return parsed ?? DateTime.now();
+  }
+
+  static int? _legacyReminderMinutes(
+    String tanggal,
+    String jam,
+    String? jamPengingat,
+  ) {
+    if (jamPengingat == null || jamPengingat.isEmpty) {
+      return null;
+    }
+
+    final schedule = _dateTimeFromParts(tanggal, jam);
+    final reminder = _dateTimeFromParts(tanggal, jamPengingat);
+    if (schedule == null || reminder == null || reminder.isAfter(schedule)) {
+      return null;
+    }
+
+    return schedule.difference(reminder).inMinutes;
+  }
+
+  static DateTime? _dateTimeFromParts(String tanggal, String jam) {
+    final date = DateTime.tryParse(tanggal);
+    final parts = jam.split(':');
+    if (date == null || parts.length != 2) {
+      return null;
+    }
+
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) {
+      return null;
+    }
+
+    return DateTime(date.year, date.month, date.day, hour, minute);
   }
 
   static String _todayIsoDate() {
