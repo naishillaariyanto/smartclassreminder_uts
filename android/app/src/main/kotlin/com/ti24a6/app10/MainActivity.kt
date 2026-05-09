@@ -1,4 +1,4 @@
-package com.example.smartclassreminder_uts
+package com.ti24a6.app10
 
 import io.flutter.embedding.android.FlutterActivity
 
